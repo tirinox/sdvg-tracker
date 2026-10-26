@@ -61,11 +61,12 @@ final class AppModel {
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     @ObservationIgnored private var lastToday: LocalDate?
     @ObservationIgnored private var doneWrites: [String: () -> Void] = [:]
+    @ObservationIgnored private var doneFlush: Task<Void, Never>?
     @ObservationIgnored private var undoAction: (() -> Void)?
     @ObservationIgnored private var undoHide: Task<Void, Never>?
     @ObservationIgnored private var started = false
 
-    /// How long a fresh check waits before it is written.
+    /// How long the checks wait after the latest one before they are all written.
     static let doneDelay: Duration = .seconds(2)
     /// How long the undo bar stays after the check.
     static let undoShown: Duration = .seconds(5)
@@ -259,6 +260,7 @@ final class AppModel {
     static func doneKey(_ item: DayItem, _ day: LocalDate) -> String { "\(item.id)@\(day)" }
 
     /// Checks a row now and writes it after doneDelay, unless it is taken back first.
+    /// Every new check restarts the wait for all waiting ones, so rows stay put while tapping.
     func markDone(_ item: DayItem, on day: LocalDate) {
         let key = Self.doneKey(item, day)
         guard pendingDone[key] == nil else { return }
@@ -284,9 +286,11 @@ final class AppModel {
                 }
             }
         }
-        Task { [weak self] in
+        doneFlush?.cancel()
+        doneFlush = Task { [weak self] in
             try? await Task.sleep(for: Self.doneDelay)
-            self?.writeDone(key)
+            guard !Task.isCancelled else { return }
+            self?.flushPendingDone()
         }
     }
 
