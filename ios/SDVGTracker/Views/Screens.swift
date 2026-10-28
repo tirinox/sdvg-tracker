@@ -180,6 +180,8 @@ struct NowScreen: View {
 struct DayScreen: View {
     @Environment(AppModel.self) private var model
     @State private var picking = false
+    /// The add field is scrolled up out of sight: a floating button stands in for it.
+    @State private var addHidden = false
 
     var body: some View {
         let _ = model.revision
@@ -222,12 +224,15 @@ struct DayScreen: View {
                     Spacer()
                     if let day { Text(tr("Сделано \(day.done) из \(day.total)", "\(day.done) of \(day.total) done")).font(.subheadline).foregroundStyle(.secondary) }
                 }
-                if date == model.today {
-                    QuickAdd(date: date)
-                } else if date > model.today {
-                    let when = date == Dates.addDays(model.today, 1) ? tr("завтра", "tomorrow") : Fmt.shortDate(date)
-                    QuickAdd(date: date, placeholder: tr("Добавить задачу на \(when)", "Add a task for \(when)"))
+                Group {
+                    if date == model.today {
+                        QuickAdd(date: date)
+                    } else if date > model.today {
+                        let when = date == Dates.addDays(model.today, 1) ? tr("завтра", "tomorrow") : Fmt.shortDate(date)
+                        QuickAdd(date: date, placeholder: tr("Добавить задачу на \(when)", "Add a task for \(when)"))
+                    }
                 }
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { addHidden = $0 }
                 ForEach(rows) { row in
                     switch row {
                     case .header(let group, let count):
@@ -246,6 +251,22 @@ struct DayScreen: View {
             .transaction(value: date) { $0.animation = nil }
             .animation(.snappy(duration: 0.45), value: rows.map(\.id))
         }
+        .overlay(alignment: .bottomTrailing) {
+            if addHidden && date >= model.today {
+                Button { model.openTask(nil, draft: TaskDraft(title: "", date: date)) } label: {
+                    Image(systemName: "plus").font(.title2.weight(.semibold)).frame(width: 56, height: 56)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                .padding(20)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel(tr("Новая задача", "New task"))
+            }
+        }
+        .animation(.snappy, value: addHidden)
+        // The last row scrolls clear of the floating button.
+        .contentMargins(.bottom, 80, for: .scrollContent)
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
