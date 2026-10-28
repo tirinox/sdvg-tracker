@@ -235,6 +235,20 @@ final class StoreTests: XCTestCase {
         let cell = try XCTUnwrap(stats.heatmap.first { $0.date == "2026-09-21" })
         XCTAssertEqual([cell.count, cell.tasks, cell.routines, cell.skipped], [2, 1, 1, 1])
     }
+
+    func testPaceCurves() {
+        // Day starts at 04:00. Three past days with one mark each at 10:00, 12:00 and 23:00; today one at 09:00.
+        let marks = [("2026-09-19", "2026-09-19T10:00"), ("2026-09-20", "2026-09-20T12:00"), ("2026-09-21", "2026-09-21T23:00"),
+                     ("2026-09-22", "2026-09-22T09:00"), ("2026-09-20", "2026-09-22T09:00")]  // the last one is late, not counted
+            .map { Rules.DoneMark(date: $0.0, at: $0.1) }
+        let c = Rules.paceCurves(now: "2026-09-22T11:00", dayStartHour: 4, marks: marks)
+        XCTAssertEqual(c.today.map(\.minute), [0, 300, 420])
+        XCTAssertEqual(c.today.map(\.done), [0, 1, 1])
+        let usual = Dictionary(uniqueKeysWithValues: c.usual.map { ($0.minute, $0.done) })
+        XCTAssertEqual(usual[360], 1.0 / 3)  // 10:00
+        XCTAssertEqual(usual[480], 2.0 / 3)  // 12:00
+        XCTAssertEqual(usual[24 * 60], 1)
+    }
 }
 
 extension RoutineDraft {

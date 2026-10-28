@@ -274,11 +274,14 @@ public enum Rules {
 
     public static let paceWindow = 28
 
+    /// Minutes from the start of a logical day to a moment in it.
+    static func paceOffset(_ date: LocalDate, _ at: LocalDateTime, dayStartHour: Int) -> Int {
+        Dates.minutesBetween(Dates.dayEnd(Dates.addDays(date, -1), dayStartHour: dayStartHour), at)
+    }
+
     /// How much is usually done by now's time of day (shared/domain-fixtures/day_pace.json).
     public static func dayPace(now: LocalDateTime, dayStartHour: Int, marks: [DoneMark]) -> DayPace {
-        func offset(_ date: LocalDate, _ at: LocalDateTime) -> Int {
-            Dates.minutesBetween(Dates.dayEnd(Dates.addDays(date, -1), dayStartHour: dayStartHour), at)
-        }
+        func offset(_ date: LocalDate, _ at: LocalDateTime) -> Int { paceOffset(date, at, dayStartHour: dayStartHour) }
         let today = Dates.logicalDay(now, dayStartHour: dayStartHour)
         let timed = marks.filter { Dates.logicalDay($0.at, dayStartHour: dayStartHour) == $0.date }
         guard let first = timed.map(\.date).min(), first < today else { return DayPace() }
@@ -287,6 +290,32 @@ public enum Rules {
         let by = offset(today, now)
         let n = timed.filter { $0.date >= from && $0.date < today && offset($0.date, $0.at) <= by }.count
         return DayPace(usual: days < 3 ? nil : (Double(n) / Double(days) * 10).rounded() / 10, days: days)
+    }
+
+    /// Done so far by a minute of the day (minutes since the day started).
+    public struct PacePoint: Hashable, Sendable {
+        public var minute: Int
+        public var done: Double
+    }
+
+    /// Today's done marks so far and the average day of the dayPace window, both counted up through the day.
+    public static func paceCurves(now: LocalDateTime, dayStartHour: Int, marks: [DoneMark]) -> (today: [PacePoint], usual: [PacePoint]) {
+        func offset(_ m: DoneMark) -> Int { paceOffset(m.date, m.at, dayStartHour: dayStartHour) }
+        let today = Dates.logicalDay(now, dayStartHour: dayStartHour)
+        let timed = marks.filter { Dates.logicalDay($0.at, dayStartHour: dayStartHour) == $0.date }
+        let mine = timed.filter { $0.date == today }.map(offset).sorted()
+        let todayCurve = [PacePoint(minute: 0, done: 0)]
+            + mine.enumerated().map { PacePoint(minute: $1, done: Double($0 + 1)) }
+            + [PacePoint(minute: paceOffset(today, now, dayStartHour: dayStartHour), done: Double(mine.count))]
+        guard let first = timed.map(\.date).min(), first < today else { return (todayCurve, []) }
+        let from = max(first, Dates.addDays(today, -paceWindow))
+        let days = Double(Dates.daysBetween(from, today))
+        let past = timed.filter { $0.date >= from && $0.date < today }.map(offset).sorted()
+        // Every quarter of an hour: how many past marks came by then, per day.
+        let usual = stride(from: 0, through: 24 * 60, by: 15).map { m in
+            PacePoint(minute: m, done: Double(past.prefix { $0 <= m }.count) / days)
+        }
+        return (todayCurve, usual)
     }
 
     /// Levels 0...4 relative to personal history: quartiles of the non-zero counts.

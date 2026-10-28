@@ -1,3 +1,4 @@
+import Charts
 import SDVGCore
 import SwiftUI
 
@@ -35,31 +36,85 @@ struct RecordCard: View {
 }
 
 /// Today against an average day by this hour: praise when ahead, a nudge when behind.
+/// A tap unfolds both days as curves through the day.
 struct PaceCard: View {
     var usual: Double
     var todayDone: Int
+    @State private var open = false
 
     var body: some View {
         let ahead = Int((Double(todayDone) - usual).rounded())
         let usualText = tr(String(usual).replacingOccurrences(of: ".", with: ","), String(usual))
-        HStack(spacing: 12) {
-            Text(ahead > 0 ? "🚀" : ahead < 0 ? "🐢" : "⚖️").font(.title)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(ahead > 0 ? tr("На \(things(ahead)) быстрее, чем обычно", "\(things(ahead)) ahead of your usual pace")
-                     : ahead < 0 ? tr("На \(things(-ahead)) медленнее, чем обычно", "\(things(-ahead)) behind your usual pace")
-                     : tr("В обычном темпе", "Right on your usual pace"))
-                    .font(.subheadline.bold())
-                Text(tr("Обычно к этому часу сделано \(usualText), сегодня — \(todayDone). ",
-                        "By this hour you usually have \(usualText) done, today \(todayDone). ")
-                     + (ahead > 0 ? tr("Так держать!", "Keep it up!") : ahead < 0 ? tr("Догоняйте!", "Catch up!") : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text(ahead > 0 ? "🚀" : ahead < 0 ? "🐢" : "⚖️").font(.title)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ahead > 0 ? tr("На \(things(ahead)) быстрее, чем обычно", "\(things(ahead)) ahead of your usual pace")
+                         : ahead < 0 ? tr("На \(things(-ahead)) медленнее, чем обычно", "\(things(-ahead)) behind your usual pace")
+                         : tr("В обычном темпе", "Right on your usual pace"))
+                        .font(.subheadline.bold())
+                    Text(tr("Обычно к этому часу сделано \(usualText), сегодня — \(todayDone). ",
+                            "By this hour you usually have \(usualText) done, today \(todayDone). ")
+                         + (ahead > 0 ? tr("Так держать!", "Keep it up!") : ahead < 0 ? tr("Догоняйте!", "Catch up!") : ""))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
             }
+            if open { PaceChart() }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(
             ahead > 0 ? Palette.ok.opacity(0.15) : Color(.secondarySystemGroupedBackground)))
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy) { open.toggle() } }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(open ? tr("Свернуть график", "Hide the chart") : tr("Показать график по часам", "Show the chart by hour"))
+    }
+}
+
+/// Done today so far against the average day, counted up from the start of the day.
+private struct PaceChart: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let _ = model.revision
+        if let c = try? model.store.loadPaceCurves(now: model.now) {
+            let today = tr("Сегодня", "Today"), usual = tr("Обычно", "Usual")
+            Chart {
+                ForEach(c.usual, id: \.minute) { p in
+                    LineMark(x: .value("Time", p.minute), y: .value("Done", p.done))
+                        .foregroundStyle(by: .value("Day", usual))
+                        .interpolationMethod(.monotone)
+                }
+                ForEach(Array(c.today.enumerated()), id: \.offset) { _, p in
+                    LineMark(x: .value("Time", p.minute), y: .value("Done", p.done))
+                        .foregroundStyle(by: .value("Day", today))
+                        .interpolationMethod(.stepEnd)
+                        .lineStyle(StrokeStyle(lineWidth: 3))
+                }
+                if let now = c.today.last {
+                    RuleMark(x: .value("Time", now.minute))
+                        .foregroundStyle(.secondary)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            .chartForegroundStyleScale([today: Palette.ok, usual: Color.gray])
+            .chartXScale(domain: 0...(24 * 60))
+            .chartXAxis {
+                AxisMarks(values: Array(stride(from: 0, through: 24 * 60, by: 6 * 60))) { v in
+                    AxisGridLine()
+                    AxisValueLabel { Text(String(format: "%02d:00", (c.dayStartHour + (v.as(Int.self) ?? 0) / 60) % 24)) }
+                }
+            }
+            .frame(height: 160)
+            .transition(.opacity)
+        }
     }
 }
 
