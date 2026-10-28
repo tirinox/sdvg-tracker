@@ -225,10 +225,15 @@ final class StoreTests: XCTestCase {
         let s = try store()
         let r = try s.createRoutine(RoutineDraft(title: "Вода"), today: "2026-09-19")
         for d in ["2026-09-19", "2026-09-20", "2026-09-21"] { try s.setRoutineCheck(r, date: d, status: .done) }
+        let skip = try s.createRoutine(RoutineDraft(title: "Бег"), today: "2026-09-19")
+        try s.setRoutineCheck(skip, date: "2026-09-21", status: .skipped)
+        try s.completeTask(try s.createTask(TaskDraft(title: "Лампочка", date: "2026-09-21")), today: "2026-09-21")
         let stats = try s.loadStats(today: today)
         XCTAssertEqual(stats.streak, 3)
-        XCTAssertEqual(stats.totalDone, 3)
+        XCTAssertEqual(stats.totalDone, 4)
         XCTAssertEqual(stats.heatmap.count, 371)
+        let cell = try XCTUnwrap(stats.heatmap.first { $0.date == "2026-09-21" })
+        XCTAssertEqual([cell.count, cell.tasks, cell.routines, cell.skipped], [2, 1, 1, 1])
     }
 }
 

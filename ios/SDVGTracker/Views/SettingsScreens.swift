@@ -70,6 +70,7 @@ struct WelcomeScreen: View {
 
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("activity_chart") private var chart = ActivityChart.heatmap
 
     var body: some View {
         let _ = model.revision
@@ -98,14 +99,20 @@ struct SettingsScreen: View {
                 Toggle(tr("Показывать популярность цвета", "Show color popularity"), isOn: Binding(
                     get: { s.showColorUses },
                     set: { v in model.perform { try $0.updateSettings(["show_color_uses": .bool(v)]) } }))
+                Picker(tr("Активность на «Сейчас»", "Activity on Now"), selection: $chart) {
+                    Text(tr("Квадратики", "Squares")).tag(ActivityChart.heatmap)
+                    Text(tr("Столбики", "Bars")).tag(ActivityChart.bars)
+                }
                 NavigationLink(tr("Как выглядят виджеты", "Widget preview")) { WidgetPreviewScreen() }
             } header: {
                 Text(tr("Вид", "Appearance"))
             } footer: {
                 Text(tr("Без общего числа виджеты и экран «Сейчас» показывают только количество сделанного. "
-                        + "Популярность цвета — сколько задач за последние 7 дней его носят, под каждым кружком в редакторе.",
+                        + "Популярность цвета — сколько задач за последние 7 дней его носят, под каждым кружком в редакторе. "
+                        + "Вид активности — только на этом устройстве.",
                          "Without the total, the widgets and the Now screen show only how much is done. "
-                        + "Color popularity is how many tasks of the last 7 days wear each color, under every swatch in the editor."))
+                        + "Color popularity is how many tasks of the last 7 days wear each color, under every swatch in the editor. "
+                        + "The activity chart is this device only."))
             }
             SwiftUI.Section {
                 Toggle(tr("Показывать утром", "Show in the morning"), isOn: Binding(

@@ -85,6 +85,10 @@ public struct StatsView: Sendable {
     public struct Cell: Hashable, Sendable {
         public var date: LocalDate
         public var count: Int
+        /// count split into done tasks and done routines, plus skipped routines.
+        public var tasks: Int
+        public var routines: Int
+        public var skipped: Int
         /// -1 for days after today.
         public var level: Int
     }
@@ -239,8 +243,13 @@ extension Store {
             let grid = Rules.heatmapGrid(today: today)
             let past = grid.filter { $0 <= today }
             let levels = Rules.heatmapLevels(past.map { byDay[$0]?.done ?? 0 })
+            let tasks = Dictionary(uniqueKeysWithValues: try GRDB.Row.fetchAll(
+                db, sql: "SELECT done_on, count(*) AS n FROM task WHERE done_on IS NOT NULL GROUP BY done_on"
+            ).map { ($0["done_on"] as String, $0["n"] as Int) })
             let cells = grid.enumerated().map { i, d in
-                StatsView.Cell(date: d, count: byDay[d]?.done ?? 0, level: d <= today ? levels[i] : -1)
+                let done = byDay[d]?.done ?? 0, t = tasks[d] ?? 0
+                return StatsView.Cell(date: d, count: done, tasks: t, routines: done - t, skipped: byDay[d]?.skipped ?? 0,
+                                      level: d <= today ? levels[i] : -1)
             }
             return StatsView(
                 streak: Rules.streak(today: today, days: byDay, minDone: s.streakMinDone),

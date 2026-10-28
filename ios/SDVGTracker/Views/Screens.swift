@@ -94,6 +94,7 @@ struct SyncBadge: View {
 
 struct NowScreen: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("activity_chart") private var chart = ActivityChart.heatmap
 
     var body: some View {
         let _ = model.revision
@@ -146,7 +147,14 @@ struct NowScreen: View {
                 }
                 QuickAdd(date: model.today)
                 Text(tr("АКТИВНОСТЬ", "ACTIVITY")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                if let stats { Card { HeatmapView(cells: stats.heatmap) } }
+                if let stats {
+                    Card {
+                        switch chart {
+                        case .heatmap: HeatmapView(cells: stats.heatmap)
+                        case .bars: ActivityBarsView(cells: stats.heatmap)
+                        }
+                    }
+                }
             }
             .padding()
             // A done row slides out and the rest close the gap.
