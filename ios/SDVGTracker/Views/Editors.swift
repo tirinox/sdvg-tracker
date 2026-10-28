@@ -170,7 +170,7 @@ struct TimingPicker: View {
 }
 
 /// Midnight of a local date in the current calendar.
-private func calendarDate(_ d: LocalDate) -> Date {
+func calendarDate(_ d: LocalDate) -> Date {
     var c = DateComponents()
     (c.year, c.month, c.day) = (Int(d.prefix(4)), Int(d.dropFirst(5).prefix(2)), Int(d.dropFirst(8).prefix(2)))
     return Calendar.current.date(from: c) ?? Date()

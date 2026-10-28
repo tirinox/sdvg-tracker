@@ -171,6 +171,7 @@ struct NowScreen: View {
 
 struct DayScreen: View {
     @Environment(AppModel.self) private var model
+    @State private var picking = false
 
     var body: some View {
         let _ = model.revision
@@ -184,9 +185,25 @@ struct DayScreen: View {
                     Button { go(Dates.addDays(date, -1)) } label: { Image(systemName: "chevron.left").padding(8) }
                         .accessibilityLabel(tr("Предыдущий день", "Previous day"))
                     Spacer()
-                    VStack {
-                        Text(title.title).font(.title2.bold())
-                        Text(title.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Button { picking = true } label: {
+                        VStack {
+                            Text(title.title).font(.title2.bold())
+                            Text(title.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("Выбрать дату", "Pick a date"))
+                    .popover(isPresented: $picking) {
+                        DatePicker("", selection: Binding(
+                            get: { calendarDate(date) },
+                            set: { go(String(Dates.localNow($0).prefix(10))); picking = false }),
+                                   displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .frame(width: 320)
+                            .padding()
+                            .presentationCompactAdaptation(.popover)
                     }
                     Spacer()
                     Button { go(Dates.addDays(date, 1)) } label: { Image(systemName: "chevron.right").padding(8) }
