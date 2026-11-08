@@ -1,3 +1,4 @@
+import SceneKit
 import SDVGCore
 import SwiftUI
 
@@ -15,29 +16,31 @@ struct RollCard: View {
 
     /// 0 shows the item's icon, 1 the die.
     @State private var morph = 0.0
-    @State private var spin = 0.0
-    @State private var face = 5
+    /// Bumped once per roll: the die tumbles.
+    @State private var tosses = 0
     @State private var rolling = false
     @State private var landed = 0
     @State private var checkedAt: Date?
     @State private var doneFrame = CGRect.zero
+    /// The last item shown: it keeps the card's size while the dice pick the next one.
+    @State private var lastShown: DayItem?
 
     static let undoSeconds = 5.0
 
     private var item: DayItem? { day.items.first { $0.id == current && !$0.done && !$0.skipped } }
 
     var body: some View {
-        let item = item
-        let checking = item.map { model.pendingDone[AppModel.doneKey($0, model.today)] != nil } ?? false
+        let live = item
+        let checking = live.map { model.pendingDone[AppModel.doneKey($0, model.today)] != nil } ?? false
+        let item = live ?? lastShown
         Card {
             VStack(spacing: 14) {
                 ZStack {
                     EmojiCircle(emoji: item?.emoji, color: item?.color ?? 0, size: 96)
                         .scaleEffect(1 - 0.7 * morph)
                         .opacity(1 - morph)
-                    Die(face: face)
-                        .frame(width: 76, height: 76)
-                        .rotation3DEffect(.degrees(spin), axis: (x: 1, y: 0.7, z: 0.3))
+                    Die3D(tosses: tosses)
+                        .frame(width: 100, height: 100)
                         .scaleEffect(0.3 + 0.7 * morph)
                         .opacity(morph)
                 }
@@ -62,7 +65,7 @@ struct RollCard: View {
                 }
 
                 if checking {
-                    Button { if let item { model.cancelDone(AppModel.doneKey(item, model.today)) } } label: {
+                    Button { if let live { model.cancelDone(AppModel.doneKey(live, model.today)) } } label: {
                         HStack(spacing: 10) {
                             UndoRing(start: checkedAt ?? .now, seconds: Self.undoSeconds)
                             Text(tr("Отменить", "Undo"))
@@ -77,7 +80,7 @@ struct RollCard: View {
                             Label(tr("Другая", "Another"), systemImage: "dice").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
-                        Button { if let item { markDone(item) } } label: {
+                        Button { if let live { markDone(live) } } label: {
                             Label(tr("Выполнено", "Done"), systemImage: "checkmark").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -85,12 +88,13 @@ struct RollCard: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { doneFrame = $0 }
                     }
                     .controlSize(.large)
-                    .disabled(rolling || item == nil)
+                    .disabled(rolling || live == nil)
                 }
             }
             .padding(.vertical, 6)
         }
         .animation(.snappy(duration: 0.25), value: checking)
+        .onChange(of: item, initial: true) { _, new in if let new { lastShown = new } }
         // A new day, or the item was done or went away: the dice pick again.
         .task(id: item == nil || rollDay != model.today ? "\(model.today)/\(day.items.count)/\(current)" : "") {
             guard !rolling, item == nil || rollDay != model.today else { return }
@@ -138,12 +142,9 @@ struct RollCard: View {
         }
         guard animated, !reduceMotion else { return apply(next) }
         rolling = true
+        tosses += 1
         withAnimation(.easeIn(duration: 0.2)) { morph = 1 }
-        withAnimation(.easeOut(duration: 0.9)) { spin += 720 }
-        for _ in 0..<9 {
-            try? await Task.sleep(for: .milliseconds(90))
-            face = Int.random(in: 1...6)
-        }
+        try? await Task.sleep(for: .seconds(Die3D.tumble))
         apply(next)
         landed += 1
         withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { morph = 0 }
@@ -170,33 +171,87 @@ struct RollCard: View {
     }
 }
 
-/// A die showing `face` pips.
-private struct Die: View {
-    var face: Int
+/// A real die (SceneKit): a rounded cube, lit, resting tilted so three faces show. Every new `tosses`
+/// tumbles it twice around a random axis and lands it on a random face.
+private struct Die3D: UIViewRepresentable {
+    var tosses: Int
 
+    static let tumble = 0.9
     private static let pips: [[Int]] = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]]
 
-    var body: some View {
-        let on = Self.pips[face - 1]
-        RoundedRectangle(cornerRadius: 16)
-            .fill(Color(.systemBackground))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.3), lineWidth: 1.5))
-            .overlay {
-                Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                    ForEach(0..<3, id: \.self) { r in
-                        GridRow {
-                            ForEach(0..<3, id: \.self) { c in
-                                Circle().fill(Color.primary)
-                                    .frame(width: 12, height: 12)
-                                    .opacity(on.contains(r * 3 + c) ? 1 : 0)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            }
-                        }
-                    }
-                }
-                .padding(10)
+    final class Coordinator {
+        var tosses = 0
+        let die = SCNNode()
+        let spinner = SCNNode()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> SCNView {
+        let c = context.coordinator
+        let view = SCNView()
+        view.backgroundColor = .clear
+        view.antialiasingMode = .multisampling4X
+        view.autoenablesDefaultLighting = true
+        view.isUserInteractionEnabled = false
+        let box = SCNBox(width: 1, height: 1, length: 1, chamferRadius: 0.17)
+        // SCNBox faces: front, right, back, left, top, bottom; opposite faces add up to 7.
+        box.materials = [1, 2, 6, 5, 3, 4].map { n in
+            let m = SCNMaterial()
+            m.diffuse.contents = Self.face(n)
+            m.specular.contents = UIColor(white: 0.35, alpha: 1)
+            return m
+        }
+        c.die.geometry = box
+        c.die.simdOrientation = Self.rest(0)
+        c.spinner.addChildNode(c.die)
+        let scene = SCNScene()
+        scene.rootNode.addChildNode(c.spinner)
+        let camera = SCNNode()
+        camera.camera = SCNCamera()
+        camera.position = SCNVector3(0, 0, 2.9)
+        scene.rootNode.addChildNode(camera)
+        view.scene = scene
+        view.pointOfView = camera
+        c.tosses = tosses
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        let c = context.coordinator
+        guard tosses != c.tosses else { return }
+        c.tosses = tosses
+        c.die.simdOrientation = Self.rest(Int.random(in: 0..<6))
+        let axis = simd_normalize(SIMD3<Float>(.random(in: -1...1), .random(in: -1...1), .random(in: -0.5...0.5)) + [0, 0.01, 0])
+        let spin = SCNAction.rotate(by: .pi * 4, around: SCNVector3(axis.x, axis.y, axis.z), duration: Self.tumble)
+        spin.timingMode = .easeOut
+        c.spinner.removeAllActions()
+        c.spinner.simdOrientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+        c.spinner.runAction(spin)
+    }
+
+    /// Face `i` (SCNBox order) towards the camera, tilted so its two neighbours show too.
+    private static func rest(_ i: Int) -> simd_quatf {
+        let toCamera: [simd_quatf] = [
+            simd_quatf(angle: 0, axis: [0, 1, 0]), simd_quatf(angle: -.pi / 2, axis: [0, 1, 0]),
+            simd_quatf(angle: .pi, axis: [0, 1, 0]), simd_quatf(angle: .pi / 2, axis: [0, 1, 0]),
+            simd_quatf(angle: .pi / 2, axis: [1, 0, 0]), simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]),
+        ]
+        let tilt = simd_quatf(angle: 0.5, axis: [1, 0, 0]) * simd_quatf(angle: -0.6, axis: [0, 1, 0])
+        return tilt * toCamera[i]
+    }
+
+    private static func face(_ n: Int) -> UIImage {
+        let size = 256.0
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            UIColor(white: 0.12, alpha: 1).setFill()
+            for p in pips[n - 1] {
+                let x = size * (0.25 + 0.25 * Double(p % 3)), y = size * (0.25 + 0.25 * Double(p / 3))
+                ctx.cgContext.fillEllipse(in: CGRect(x: x - 23, y: y - 23, width: 46, height: 46))
             }
-            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+        }
     }
 }
 
