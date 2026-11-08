@@ -100,7 +100,6 @@ struct NowScreen: View {
         let _ = model.revision
         let day = try? model.store.loadDay(model.today, now: model.now)
         let stats = try? model.store.loadStats(today: model.today)
-        let top = day.map { pickNow($0) } ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -129,13 +128,13 @@ struct NowScreen: View {
                     PaceCard(usual: usual, todayDone: stats.record.todayDone)
                 }
                 Text(tr("ГЛАВНОЕ СЕЙЧАС", "UP NEXT")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                if top.isEmpty {
+                if let day, day.items.contains(where: { !$0.done && !$0.skipped }) {
+                    RollCard(day: day)
+                } else {
                     Card {
                         Text((day?.total ?? 0) > 0 ? tr("Всё на сегодня сделано 🎉", "All done for today 🎉") : tr("На сегодня пока ничего нет", "Nothing for today yet"))
                             .frame(maxWidth: .infinity)
                     }
-                } else {
-                    ForEach(top) { ItemRow(item: $0, showHint: true).transition(.row) }
                 }
                 if let day, day.total - day.done > 0 {
                     let left = trn(day.total - day.done, ru: ("дело", "дела", "дел"), en: ("thing", "things"))
@@ -157,8 +156,6 @@ struct NowScreen: View {
                 }
             }
             .padding()
-            // A done row slides out and the rest close the gap.
-            .animation(.snappy(duration: 0.45), value: top.map(\.id))
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(tr("Сейчас", "Now"))

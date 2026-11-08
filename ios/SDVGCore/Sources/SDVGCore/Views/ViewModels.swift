@@ -406,3 +406,43 @@ public func pickNow(_ day: DayView, max: Int = 7, min: Int = 5) -> [DayItem] {
     let rest = open.filter { item in !ranked.contains { $0.id == item.id } }
     return Array(ranked) + rest.prefix(Swift.max(0, min - ranked.count))
 }
+
+/// How likely the dice are to land on an item: urgent and long-postponed ones up to 4x an ordinary one,
+/// so they come up more often without crowding the rest out.
+func rollWeight(_ i: DayItem) -> Double {
+    var w = i.priority == .low ? 0.6 : 1
+    switch i.deadline {
+    case .overdue, .today: w += 2
+    case .soon: w += 1
+    default: break
+    }
+    w += Double(Swift.min(i.moves, 6)) * 0.25
+    if i.priority == .high { w += 1 }
+    return Swift.min(w, 4)
+}
+
+/// The next item the dice land on (Now screen): any open item whose time has come (all open ones if none
+/// has), weighted by rollWeight. Never the current one again, and none already seen until every item
+/// has come up once; then the round starts over. Returns the item and the updated seen set.
+public func pickRoll<R: RandomNumberGenerator>(
+    _ day: DayView, seen: Set<String>, current: String?, using rng: inout R
+) -> (item: DayItem, seen: Set<String>)? {
+    let open = day.items.filter { !$0.closed }
+    let timely = open.filter(\.started)
+    let pool = timely.isEmpty ? open : timely
+    var seen = seen
+    var fresh = pool.filter { !seen.contains($0.id) && $0.id != current }
+    if fresh.isEmpty {
+        seen = []
+        fresh = pool.filter { $0.id != current }
+    }
+    if fresh.isEmpty { fresh = pool }
+    guard var pick = fresh.last else { return nil }
+    var r = Double.random(in: 0..<fresh.map(rollWeight).reduce(0, +), using: &rng)
+    for item in fresh {
+        r -= rollWeight(item)
+        if r < 0 { pick = item; break }
+    }
+    seen.insert(pick.id)
+    return (pick, seen)
+}

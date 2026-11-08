@@ -261,7 +261,8 @@ final class AppModel {
 
     /// Checks a row now and writes it after doneDelay, unless it is taken back first.
     /// Every new check restarts the wait for all waiting ones, so rows stay put while tapping.
-    func markDone(_ item: DayItem, on day: LocalDate) {
+    /// The Now card waits longer and shows its own undo instead of the bar.
+    func markDone(_ item: DayItem, on day: LocalDate, wait: Duration = doneDelay, undoBar: Bool = true) {
         let key = Self.doneKey(item, day)
         guard pendingDone[key] == nil else { return }
         let today = today
@@ -274,7 +275,7 @@ final class AppModel {
                     : try $0.setRoutineCheck(item.refID, date: day, status: .done)
             }
         }
-        showUndo(UndoToast(key: key, text: item.title)) { [weak self] in
+        if undoBar { showUndo(UndoToast(key: key, text: item.title)) { [weak self] in
             guard let self else { return }
             if pendingDone[key] == .waiting {
                 cancelDone(key)
@@ -285,10 +286,10 @@ final class AppModel {
                         : try $0.setRoutineCheck(item.refID, date: day, status: before)
                 }
             }
-        }
+        } }
         doneFlush?.cancel()
         doneFlush = Task { [weak self] in
-            try? await Task.sleep(for: Self.doneDelay)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             self?.flushPendingDone()
         }
