@@ -109,7 +109,7 @@ ios-install: ## Build, install and launch on a connected iPhone (IOS_DEVICE=<udi
 		tmp=$$(mktemp); xcrun devicectl list devices --json-output $$tmp >/dev/null 2>&1; \
 		udid=$$(python3 -c 'import json, sys; ds = json.load(open(sys.argv[1]))["result"]["devices"]; \
 			print(next((d["hardwareProperties"]["udid"] for d in ds if d["hardwareProperties"].get("deviceType") == "iPhone" \
-			and d["connectionProperties"].get("tunnelState") != "unavailable"), ""))' $$tmp); \
+			and d["hardwareProperties"].get("reality") == "physical" and d["connectionProperties"].get("tunnelState") != "unavailable"), ""))' $$tmp); \
 		rm -f $$tmp; \
 	fi; \
 	test -n "$$udid" || { echo "No iPhone available: unlock it and connect by cable or the same Wi-Fi"; exit 1; }; \
