@@ -59,23 +59,33 @@ enum ActivityChart: String {
     case heatmap, bars
 }
 
-/// The same days as stacked bars: done tasks, done routines, skipped routines in grey; opened at the last 5 weeks.
+/// The same days as stacked bars: done routines at the bottom, done tasks above, skipped routines in grey on top;
+/// opened at the last 5 weeks. A tap on a day shows its numbers against the average day.
 struct ActivityBarsView: View {
-    @Environment(AppModel.self) private var model
     /// Monday-first weeks up to the end of this one, as for the heatmap.
     var cells: [StatsView.Cell]
     @State private var picked: Date?
+    @State private var selected: LocalDate?
 
     var body: some View {
         let tasks = tr("Дела", "Tasks"), routines = tr("Рутины", "Routines"), skipped = tr("Пропущено", "Skipped")
         let mondays = stride(from: 0, to: cells.count, by: 7).map { calendarDate(cells[$0].date) }
-        Chart(cells, id: \.date) { c in
-            let x = PlottableValue.value("Day", calendarDate(c.date), unit: .day)
-            BarMark(x: x, y: .value("N", c.tasks)).foregroundStyle(by: .value("Kind", tasks))
-            BarMark(x: x, y: .value("N", c.routines)).foregroundStyle(by: .value("Kind", routines))
-            BarMark(x: x, y: .value("N", c.skipped)).foregroundStyle(by: .value("Kind", skipped))
+        Chart {
+            ForEach(cells, id: \.date) { c in
+                let x = PlottableValue.value("Day", calendarDate(c.date), unit: .day)
+                // Stacked in mark order, bottom first.
+                BarMark(x: x, y: .value("N", c.routines)).foregroundStyle(by: .value("Kind", routines))
+                BarMark(x: x, y: .value("N", c.tasks)).foregroundStyle(by: .value("Kind", tasks))
+                BarMark(x: x, y: .value("N", c.skipped)).foregroundStyle(by: .value("Kind", skipped))
+            }
+            if let c = cells.first(where: { $0.date == selected }) {
+                RuleMark(x: .value("Day", calendarDate(c.date), unit: .day))
+                    .foregroundStyle(Color.secondary.opacity(0.4))
+                    .annotation(position: .top, spacing: 0,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) { tip(c) }
+            }
         }
-        .chartForegroundStyleScale([tasks: Palette.ok, routines: Palette.color(7), skipped: Color.gray.opacity(0.5)])
+        .chartForegroundStyleScale([routines: Palette.color(7), tasks: Palette.ok, skipped: Color.gray.opacity(0.5)])
         .chartXAxis {
             AxisMarks(values: mondays) {
                 AxisGridLine()
@@ -92,10 +102,53 @@ struct ActivityBarsView: View {
             guard let picked else { return }
             self.picked = nil
             let d = String(Dates.localNow(picked).prefix(10))
-            guard cells.contains(where: { $0.date == d && $0.level >= 0 }) else { return }
-            model.dayDate = d
-            model.tab = .day
+            // A second tap on the same day, or a tap on a future one, hides the tip.
+            selected = d != selected && cells.contains(where: { $0.date == d && $0.level >= 0 }) ? d : nil
         }
         .frame(height: 180)
+    }
+
+    private func tip(_ c: StatsView.Cell) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Fmt.shortDate(c.date)).font(.caption.weight(.semibold))
+            row(Palette.ok, tr("Дела", "Tasks"), c.tasks)
+            row(Palette.color(7), tr("Рутины", "Routines"), c.routines)
+            if c.skipped > 0 { row(Color.gray.opacity(0.5), tr("Пропущено", "Skipped"), c.skipped) }
+            row(nil, tr("Всего", "Total"), c.count).fontWeight(.semibold)
+            if let verdict = verdict(c) { Text(verdict).foregroundStyle(Color.secondary) }
+        }
+        .font(.caption2)
+        .foregroundStyle(Color.primary)
+        .padding(8)
+        // Materials render black inside chart annotations.
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+        .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
+        .frame(maxWidth: 200)
+    }
+
+    private func row(_ color: Color?, _ label: String, _ n: Int) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color ?? .clear).frame(width: 6, height: 6)
+            Text(label)
+            Spacer(minLength: 8)
+            Text("\(n)").monospacedDigit()
+        }
+    }
+
+    /// The day against the others since the first active one, today included.
+    private func verdict(_ c: StatsView.Cell) -> String? {
+        guard let first = cells.firstIndex(where: { $0.count > 0 }) else { return nil }
+        let days = cells[first...].filter { $0.level >= 0 }.map(\.count)
+        guard days.count > 1 else { return nil }
+        let avg = Double(days.reduce(0, +)) / Double(days.count)
+        let avgText = avg.formatted(.number.precision(.fractionLength(0...1)))
+        let diff = Int((Double(c.count) / avg * 100 - 100).rounded())
+        let vsAvg = abs(diff) < 5
+            ? tr("Как в среднем (\(avgText))", "About average (\(avgText))")
+            : diff > 0
+                ? tr("На \(diff)% выше среднего (\(avgText))", "\(diff)% above average (\(avgText))")
+                : tr("На \(-diff)% ниже среднего (\(avgText))", "\(-diff)% below average (\(avgText))")
+        let better = Int((Double(days.filter { $0 < c.count }.count) / Double(days.count) * 100).rounded())
+        return vsAvg + "\n" + tr("Лучше \(better)% дней", "Better than \(better)% of days")
     }
 }
