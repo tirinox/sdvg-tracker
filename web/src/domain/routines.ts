@@ -97,7 +97,7 @@ export function routineAdherence(
       if (!scheduled(d)) continue
       const s = status.get(d) ?? null
       if (s === 'done') done += 1
-      if (s === 'done' || (s === null && d < today)) total += 1
+      if (s === 'done' || s === 'missed' || (s === null && d < today)) total += 1
     }
     const percent = total ? Math.floor((200 * done + total) / (2 * total)) : null
     result.set(rid, { from, done, total, percent, warning: percent !== null && percent < warnBelow })

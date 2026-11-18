@@ -10,16 +10,19 @@ export function priorityRank(p: Priority | null | undefined): number {
 export interface OrderItem {
   done: boolean
   skipped: boolean
+  /** Routines only: marked not done for the day. */
+  missed?: boolean
   priority?: Priority | null
   time: string | null
   sort_key: string
 }
 
+/** Done, skipped or missed: out of the way at the bottom. */
+export const isClosed = (i: OrderItem) => i.done || i.skipped || Boolean(i.missed)
+
 /** Open first, then by priority; untimed before timed ones by time, then by manual order (shared/domain-fixtures/item_order.json). */
 export function compareItems(a: OrderItem, b: OrderItem): number {
-  if (a.done !== b.done || a.skipped !== b.skipped) {
-    return Number(a.done || a.skipped) - Number(b.done || b.skipped)
-  }
+  if (isClosed(a) !== isClosed(b)) return Number(isClosed(a)) - Number(isClosed(b))
   const rank = priorityRank(a.priority) - priorityRank(b.priority)
   if (rank) return rank
   if (a.time && b.time && a.time !== b.time) return a.time < b.time ? -1 : 1
@@ -38,7 +41,7 @@ function nowRank(i: OrderItem & { started?: boolean }): number {
  * with the next open items.
  */
 export function pickTop<T extends OrderItem & { score: number; started?: boolean }>(items: T[], max = 7, min = 5): T[] {
-  const open = items.filter((i) => !i.done && !i.skipped)
+  const open = items.filter((i) => !isClosed(i))
   const ranked = open
     .filter((i) => i.score > 0 || (i.priority === 'high' && i.started !== false))
     .sort((a, b) => nowRank(a) - nowRank(b) || b.score - a.score || compareItems(a, b))

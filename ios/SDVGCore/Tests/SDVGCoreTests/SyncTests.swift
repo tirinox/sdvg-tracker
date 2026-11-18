@@ -55,7 +55,7 @@ final class FakeServer: @unchecked Sendable {
         }
     }
 
-    func backup() -> Backup { lock.withLock { (records, seq) } }
+    func backup() -> Backup { lock.withLock { () -> Backup in (records, seq) } }
 
     /// make restore: the backup's rows and server_id, under a new epoch.
     func restore(_ backup: Backup) {

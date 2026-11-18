@@ -11,6 +11,7 @@ struct ItemRow: View {
     var showHint = false
 
     @State private var pops = 0
+    @State private var askSkip = false
     @State private var checkFrame = CGRect.zero
     /// The routine's adherence as the pending check makes it; the tag counts up to it at once.
     @State private var boost: Rules.Adherence?
@@ -26,12 +27,13 @@ struct ItemRow: View {
     /// What the percent tag shows, if anything: once the row is checked, the new rate.
     private var lagging: Rules.Adherence? {
         if checking, let boost { return boost }
-        guard model.settings.showRoutinePercent, let a = item.adherence, a.percent != nil, !item.done, !item.skipped else { return nil }
+        guard model.settings.showRoutinePercent, let a = item.adherence, a.percent != nil, !item.closed else { return nil }
         return a
     }
 
     private var borderColor: Color {
-        switch item.done ? 0 : item.attention {
+        if item.missed { return Palette.danger.opacity(0.7) }
+        return switch item.done ? 0 : item.attention {
         case 2: Palette.warn.opacity(0.55)
         case 3, 4: Palette.danger.opacity(0.7)
         default: high ? Palette.color(item.color).opacity(0.45) : Color(.separator).opacity(0.5)
@@ -91,15 +93,23 @@ struct ItemRow: View {
                 .buttonStyle(.plain)
 
                 if !isTask && !item.done {
+                    let marked = item.skipped || item.missed
                     Button {
                         hideKeyboard()
-                        setCheck(item.skipped ? nil : .skipped)
+                        if marked { setCheck(nil) } else { askSkip = true }
                     } label: {
-                        Image(systemName: item.skipped ? "arrow.uturn.backward" : "forward.end")
+                        Image(systemName: marked ? "arrow.uturn.backward" : "forward.end")
                             .frame(width: 34, height: 34)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel(item.skipped ? tr("Вернуть", "Undo skip") : tr("Пропустить сегодня", "Skip today"))
+                    .accessibilityLabel(marked ? tr("Вернуть", "Undo skip") : tr("Пропустить сегодня", "Skip today"))
+                    .confirmationDialog(item.title, isPresented: $askSkip, titleVisibility: .visible) {
+                        Button(tr("Пропустить", "Skip")) { setCheck(.skipped) }
+                        Button(tr("Не сделано", "Not done"), role: .destructive) { setCheck(.missed) }
+                    } message: {
+                        Text(tr("Пропуск не портит статистику. «Не сделано» — как если бы день закончился без отметки.",
+                                "A skip doesn’t count against you. “Not done” counts as if the day ended unchecked."))
+                    }
                 }
                 Button(action: toggleDone) {
                     let checked = item.done || checking
@@ -122,7 +132,7 @@ struct ItemRow: View {
                 .buttonStyle(.plain)
                 .sensoryFeedback(.success, trigger: pops)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { checkFrame = $0 }
-                .disabled(!isTask && day > model.today)
+                .disabled(!isTask && (day > model.today || item.missed))
                 .accessibilityLabel(item.done || checking ? tr("Снять отметку", "Mark not done") : tr("Готово", "Mark done"))
             }
             if item.attention >= 4 && !item.done && isTask {
@@ -149,11 +159,11 @@ struct ItemRow: View {
             }
         }
         .overlay {
-            if high { PriorityMarks(color: item.color, key: item.id, pulse: !item.done && !item.skipped) }
+            if high { PriorityMarks(color: item.color, key: item.id, pulse: !item.closed) }
         }
         .overlay { weekBar }
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(borderColor, lineWidth: item.attention >= 3 && !item.done ? 1.5 : 1))
-        .opacity(item.done || item.skipped ? 0.55 : 1)
+        .opacity(item.closed ? 0.55 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.55), value: checking)
         .onChange(of: checking) { _, on in
             if !on { boost = nil }
@@ -189,7 +199,8 @@ struct ItemRow: View {
                         : tr("Рутина выполняется: \(Fmt.adherence(a))", "Routine on track: \(Fmt.adherence(a))"))
             }
             if item.skipped { Text(tr("пропущено", "skipped")).font(.footnote).foregroundStyle(.secondary) }
-            if item.priority == .low && !item.done && !item.skipped {
+            if item.missed { Tag(text: tr("не сделано", "not done"), fg: Palette.danger, bg: Palette.danger.opacity(0.14)) }
+            if item.priority == .low && !item.closed {
                 Text(Fmt.lowPriority).font(.footnote).foregroundStyle(.secondary)
             }
         }

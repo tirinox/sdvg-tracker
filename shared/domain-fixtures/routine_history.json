@@ -1,5 +1,5 @@
 {
-  "description": "Day by day marks and streaks of each routine that has versions. Scheduled days and `first` (the earliest scheduled day <= today with status done) are as in routine_adherence. Each day D gets a mark: scheduled and done -> d (done); scheduled and skipped -> s (skipped); scheduled, no mark or status null: m (missed) if first exists and first <= D < today, p (pending) if first exists and D = today, otherwise o (off); not scheduled -> o. days = the marks of the last 30 days, today last, as one string. The streak walks all days from first to today: d -> streak + 1, m -> streak = 0, the rest leave it; streak = its value at today, best = the largest value it ever had. expect.routines maps routine_id -> result.",
+  "description": "Day by day marks and streaks of each routine that has versions. Scheduled days and `first` (the earliest scheduled day <= today with status done) are as in routine_adherence. Each day D gets a mark: scheduled and done -> d (done); scheduled and skipped -> s (skipped); scheduled and missed (marked not done on purpose) -> m, today included; scheduled, no mark or status null: m (missed) if first exists and first <= D < today, p (pending) if first exists and D = today, otherwise o (off); not scheduled -> o. days = the marks of the last 30 days, today last, as one string. The streak walks all days from first to today: d -> streak + 1, m -> streak = 0, the rest leave it; streak = its value at today, best = the largest value it ever had. expect.routines maps routine_id -> result.",
   "cases": [
     {
       "name": "never done: skips show, nothing is missed, no streak",
@@ -355,6 +355,29 @@
             "days": "mmmmmmmmmmmmmmmmmmmmmmmmmmmddd",
             "streak": 3,
             "best": 10
+          }
+        }
+      }
+    },
+    {
+      "name": "a missed mark on today counts as a miss at once and ends the streak",
+      "input": {
+        "today": "2026-09-22",
+        "versions": [
+          { "id": "0192f0a0-0000-7000-8000-000000000301", "routine_id": "0192f0a0-0000-7000-8000-000000000101", "effective_from": "2026-09-01", "weekdays": 127, "archived": false, "hlc": "1790000000000-0000-aaaaaaaaaaaaaaaa" }
+        ],
+        "checks": [
+          { "routine_id": "0192f0a0-0000-7000-8000-000000000101", "date": "2026-09-20", "status": "done" },
+          { "routine_id": "0192f0a0-0000-7000-8000-000000000101", "date": "2026-09-21", "status": "done" },
+          { "routine_id": "0192f0a0-0000-7000-8000-000000000101", "date": "2026-09-22", "status": "missed" }
+        ]
+      },
+      "expect": {
+        "routines": {
+          "0192f0a0-0000-7000-8000-000000000101": {
+            "days": "oooooooooooooooooooooooooooddm",
+            "streak": 0,
+            "best": 2
           }
         }
       }

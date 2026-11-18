@@ -16,7 +16,7 @@ import type { Store } from '../db/store'
 import { parseHlc } from '../core/hlc'
 import { daysBetween, localNow, logicalDay, partOfDay } from '../domain/dates'
 import type { ListedItem } from '../domain/duplicates'
-import { compareItems, pickTop, priorityRank } from '../domain/order'
+import { compareItems, isClosed, pickTop, priorityRank } from '../domain/order'
 import {
   dayPace,
   dayRecord,
@@ -61,6 +61,8 @@ export interface DayItem {
   section: Section
   done: boolean
   skipped: boolean
+  /** Routines only: marked not done for the day (red, closed, can't be checked until cleared). */
+  missed: boolean
   moves: number
   attention: number
   deadline: DeadlineStatus
@@ -87,9 +89,8 @@ export function sectionOf(
   return 'anytime'
 }
 
-export { compareItems }
+export { compareItems, isClosed }
 
-const isClosed = (i: DayItem) => i.done || i.skipped
 
 /** created_at is UTC; deadlines are measured in local days. */
 function localDateOf(isoUtc: string): LocalDate {
@@ -164,6 +165,7 @@ export function taskItem(
     priority: t.priority ?? 'normal',
     done: Boolean(t.done_on),
     skipped: false,
+    missed: false,
     moves,
     attention: attentionLevel(moves, s.attention_thresholds),
     deadline,
@@ -202,6 +204,7 @@ function routineItem(
     priority: v.priority ?? 'normal',
     done: status === 'done',
     skipped: status === 'skipped',
+    missed: status === 'missed',
     moves: 0,
     attention: 0,
     deadline: 'none' as const,

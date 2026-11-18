@@ -22,7 +22,7 @@ enum Notifications {
         var requests: [UNNotificationRequest] = []
         for date in [today, Dates.addDays(today, 1)] {
             guard let day = try? store.loadDay(date, now: now) else { continue }
-            let open = day.items.filter { !$0.done && !$0.skipped }
+            let open = day.items.filter { !$0.closed }
 
             // Morning summary.
             let morning = "\(date)T\(String(format: "%02d", settings.partMorningFrom)):00"

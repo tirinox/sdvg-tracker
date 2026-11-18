@@ -72,6 +72,7 @@ public enum Rules {
                     switch status[day] {
                     case .done: a.done += 1; a.total += 1
                     case .skipped: break
+                    case .missed: a.total += 1
                     case nil: if day < today { a.total += 1 }
                     }
                 }
@@ -114,6 +115,7 @@ public enum Rules {
                     switch status[d] {
                     case .done: mark = .done
                     case .skipped: mark = .skipped
+                    case .missed: mark = .missed
                     case nil: if let first, d >= first { mark = d < today ? .missed : .pending }
                     }
                 }

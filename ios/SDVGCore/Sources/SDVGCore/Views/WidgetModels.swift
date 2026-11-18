@@ -66,15 +66,15 @@ extension Store {
         let stats = try loadStats(today: today)
 
         let kept = day.items.filter(filter.keeps)
-        let open = kept.filter { !$0.done && !$0.skipped }
+        let open = kept.filter { !$0.closed }
         let ranked = pickNow(DayView(date: today, items: kept), max: limit, min: limit)
 
         let part = DaySection(rawValue: Dates.partOfDay(now, settings).rawValue) ?? .anytime
         // The counter is about this part of the day only; "anytime" items just fill the list up,
         // otherwise a pile of undated tasks would make every part look hopeless.
         let inPart = kept.filter { $0.section == part }
-        let partOpen = inPart.filter { !$0.done && !$0.skipped }
-        let filler = kept.filter { $0.section == .anytime && !$0.done && !$0.skipped }
+        let partOpen = inPart.filter { !$0.closed }
+        let filler = kept.filter { $0.section == .anytime && !$0.closed }
         let shown = Array((inPart + filler).prefix(6))
         let order = DaySection.allCases
         let next = order.firstIndex(of: part).flatMap { order.indices.contains($0 + 1) ? order[$0 + 1] : nil }
@@ -94,7 +94,7 @@ extension Store {
             showDayTotal: settings.showDayTotal,
             moreInPart: max(0, partOpen.count + filler.count - shown.count),
             nextPart: next,
-            nextPartCount: next.map { n in kept.filter { $0.section == n && !$0.done && !$0.skipped }.count } ?? 0)
+            nextPartCount: next.map { n in kept.filter { $0.section == n && !$0.closed }.count } ?? 0)
     }
 
     private func badged(_ item: DayItem, today: LocalDate) -> WidgetSnapshot.Item {
@@ -126,7 +126,7 @@ extension Store {
 
         for date in [today, Dates.addDays(today, 1)] {
             let day = try loadDay(date, now: nowLocal)
-            for item in day.items where !item.done && !item.skipped {
+            for item in day.items where !item.closed {
                 guard let time = item.timing.time else { continue }
                 let calDate = (Int(time.prefix(2)) ?? 0) < settings.dayStartHour ? Dates.addDays(date, 1) : date
                 moments.append(contentsOf: [

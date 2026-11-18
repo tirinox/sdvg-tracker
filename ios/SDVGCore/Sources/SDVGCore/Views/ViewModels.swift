@@ -28,6 +28,8 @@ public struct DayItem: Identifiable, Hashable, Sendable {
     public var section: DaySection
     public var done: Bool
     public var skipped: Bool
+    /// Routines only: marked not done for the day (red, closed, can't be checked until cleared).
+    public var missed = false
     public var moves: Int
     public var attention: Int
     public var deadline: Rules.DeadlineStatus
@@ -43,7 +45,7 @@ public struct DayItem: Identifiable, Hashable, Sendable {
     /// Routines only: its last days mark by mark, and its streak.
     public var history: Rules.RoutineHistory? = nil
 
-    var closed: Bool { done || skipped }
+    public var closed: Bool { done || skipped || missed }
 }
 
 public func sectionOf(_ t: Timing, _ s: Settings) -> DaySection {
@@ -57,7 +59,7 @@ public func sectionOf(_ t: Timing, _ s: Settings) -> DaySection {
 /// Open first, then by priority; untimed before timed ones by time, then by manual order
 /// (shared/domain-fixtures/item_order.json).
 func compareItems(_ a: DayItem, _ b: DayItem) -> Bool {
-    let ad = a.done || a.skipped, bd = b.done || b.skipped
+    let ad = a.closed, bd = b.closed
     if ad != bd { return !ad }
     if a.priority != b.priority { return a.priority.rank < b.priority.rank }
     let at = a.timing.time, bt = b.timing.time
@@ -168,7 +170,7 @@ extension Store {
                     : (0, [])
                 items.append(DayItem(
                     kind: .routine, refID: v.routineID, title: v.title, emoji: v.emoji, color: v.color, timing: v.timing,
-                    durationMin: v.durationMin, priority: v.priority, section: sectionOf(v.timing, s), done: st == .done, skipped: st == .skipped,
+                    durationMin: v.durationMin, priority: v.priority, section: sectionOf(v.timing, s), done: st == .done, skipped: st == .skipped, missed: st == .missed,
                     moves: 0, attention: 0, deadline: .none, deadlineDate: nil, deadlineTime: nil,
                     score: score, reasons: reasons, started: Rules.hasStarted(now: now, settings: s, timing: v.timing),
                     sortKey: sortKeys[v.routineID] ?? "", adherence: adherence[v.routineID],
@@ -396,7 +398,7 @@ private func nowRank(_ i: DayItem) -> Int {
 /// Top items for the "Now" screen (shared/domain-fixtures/now_pick.json): scored items and
 /// high-priority ones whose time has come, by priority and score, topped up with the next open items.
 public func pickNow(_ day: DayView, max: Int = 7, min: Int = 5) -> [DayItem] {
-    let open = day.items.filter { !$0.done && !$0.skipped }
+    let open = day.items.filter { !$0.closed }
     let ranked = open.filter { $0.score > 0 || ($0.priority == .high && $0.started) }
         .sorted {
             if nowRank($0) != nowRank($1) { return nowRank($0) < nowRank($1) }

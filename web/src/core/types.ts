@@ -67,7 +67,8 @@ export interface RoutineSnapshot extends Timing {
   color: number
 }
 
-export type CheckStatus = 'done' | 'skipped' | null
+/** missed = marked not done, as if the day ended unchecked. */
+export type CheckStatus = 'done' | 'skipped' | 'missed' | null
 
 export interface RoutineCheck {
   routine_id: string

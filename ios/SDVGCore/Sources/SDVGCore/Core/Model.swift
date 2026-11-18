@@ -14,7 +14,8 @@ public let settingsID = "settings"
 
 public enum TimeKind: String, Codable, Sendable, CaseIterable { case none, part, exact }
 public enum PartOfDay: String, Codable, Sendable, CaseIterable { case morning, day, evening }
-public enum CheckStatus: String, Codable, Sendable { case done, skipped }
+/// `missed`: marked not done on purpose, as if the day were over without a check.
+public enum CheckStatus: String, Codable, Sendable { case done, skipped, missed }
 
 /// Rows written before priorities existed have none: they read as `.normal`.
 public enum Priority: String, Codable, Sendable, CaseIterable {

@@ -16,9 +16,10 @@
       "enum": [
         "done",
         "skipped",
+        "missed",
         null
       ],
-      "description": "null = mark was cleared"
+      "description": "null = mark was cleared; missed = marked not done, as if the day ended unchecked"
     },
     "done_at": {
       "anyOf": [

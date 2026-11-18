@@ -103,7 +103,7 @@ const boost = ref<Adherence | null>(null)
 const lagging = computed(() => {
   if (checking.value && boost.value) return boost.value
   const a = props.item.adherence
-  return settings.value.show_routine_percent && a?.percent != null && !props.item.done && !props.item.skipped ? a : null
+  return settings.value.show_routine_percent && a?.percent != null && !props.item.done && !props.item.skipped && !props.item.missed ? a : null
 })
 /** The routine's last week of marks, today last; a check on today shows at once. */
 const week = computed(() => {
@@ -180,7 +180,7 @@ async function toggleDone(e: MouseEvent) {
 }
 
 async function toggleSkip() {
-  await setRoutineCheck(store, props.item.id, day.value, props.item.skipped ? null : 'skipped')
+  await setRoutineCheck(store, props.item.id, day.value, props.item.skipped || props.item.missed ? null : 'skipped')
 }
 
 const toInbox = () => updateTask(store, props.item.id, { date: null })
@@ -196,11 +196,11 @@ const edit = () => (isTask.value ? openTask(props.item.id) : openRoutine(props.i
       `att-${item.attention}`,
       `dl-${item.deadline}`,
       `prio-${item.priority}`,
-      { done: item.done, skipped: item.skipped, checking },
+      { done: item.done, skipped: item.skipped, missed: item.missed, checking },
     ]"
     :style="item.priority === 'high' ? priorityStyle(item.key, item.color) : undefined"
   >
-    <span v-if="item.priority === 'high'" class="prio-fx" :class="{ still: item.done || item.skipped }" aria-hidden="true" />
+    <span v-if="item.priority === 'high'" class="prio-fx" :class="{ still: item.done || item.skipped || item.missed }" aria-hidden="true" />
     <button class="main" type="button" @click="edit">
       <EmojiCircle :emoji="item.emoji" :color="item.color" />
       <span class="text">
@@ -227,6 +227,7 @@ const edit = () => (isTask.value ? openTask(props.item.id) : openRoutine(props.i
             {{ shownPercent }}{{ tr('\u00a0%', '%') }}
           </span>
           <span v-if="item.skipped">{{ tr('пропущено', 'skipped') }}</span>
+          <span v-if="item.missed" class="tag missed">{{ tr('не сделано', 'not done') }}</span>
           <span v-if="item.priority === 'low' && !item.done && !item.skipped">↓ {{ tr('не срочно', 'not urgent') }}</span>
           <span v-if="compact && item.deadline_date" class="muted">
             {{ tr(`до ${shortDate(item.deadline_date)}`, `due ${shortDate(item.deadline_date)}`) }}
@@ -243,17 +244,18 @@ const edit = () => (isTask.value ? openTask(props.item.id) : openRoutine(props.i
         v-if="!isTask && !item.done"
         class="icon"
         type="button"
-        :title="item.skipped ? tr('Вернуть', 'Undo skip') : tr('Пропустить сегодня', 'Skip today')"
+        :title="item.skipped || item.missed ? tr('Вернуть', 'Undo skip') : tr('Пропустить сегодня', 'Skip today')"
         @click="toggleSkip"
       >
-        {{ item.skipped ? '↺' : '⤼' }}<span class="lbl">{{ item.skipped ? tr('Вернуть', 'Undo') : tr('Пропуск', 'Skip') }}</span>
+        {{ item.skipped || item.missed ? '↺' : '⤼'
+        }}<span class="lbl">{{ item.skipped || item.missed ? tr('Вернуть', 'Undo') : tr('Пропуск', 'Skip') }}</span>
       </button>
       <button
         class="check"
         :class="{ pop: checking }"
         type="button"
         :aria-pressed="checked"
-        :disabled="!isTask && future"
+        :disabled="!isTask && (future || item.missed)"
         :title="item.done ? tr('Снять отметку', 'Mark as not done') : tr('Готово', 'Mark as done')"
         @click="toggleDone"
       >
@@ -534,8 +536,15 @@ const edit = () => (isTask.value ? openTask(props.item.id) : openRoutine(props.i
 }
 
 .done,
-.skipped {
+.skipped,
+.missed {
   opacity: 0.55;
+}
+.missed {
+  border-color: var(--danger);
+}
+.tag.missed {
+  color: var(--danger);
 }
 .done .title {
   text-decoration: line-through;

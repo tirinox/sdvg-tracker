@@ -27,7 +27,7 @@ struct RollCard: View {
 
     static let undoSeconds = 5.0
 
-    private var item: DayItem? { day.items.first { $0.id == current && !$0.done && !$0.skipped } }
+    private var item: DayItem? { day.items.first { $0.id == current && !$0.closed } }
 
     var body: some View {
         let live = item

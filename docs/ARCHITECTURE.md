@@ -50,7 +50,7 @@
 |---|---|---|
 | `routine` | `id`, `sort_key` | LWW по полям |
 | `routine_version` | `id`, `routine_id`, `effective_from`, `title`, `emoji`, `color`, `time_kind`, `part_of_day`, `time`, `duration_min`, `priority`, `weekdays` (битовая маска, по умолчанию все), `archived` | неизменяемая |
-| `routine_check` | `id = uuidv5(routine_id + date)`, `routine_id`, `date`, `status` (`done` / `skipped`), `done_at`, `snapshot` {title, emoji, color, time_kind, part_of_day, time} | LWW по полям |
+| `routine_check` | `id = uuidv5(routine_id + date)`, `routine_id`, `date`, `status` (`done` / `skipped` / `missed`), `done_at`, `snapshot` {title, emoji, color, time_kind, part_of_day, time} | LWW по полям |
 
 - **Рутины дня D**: для каждой рутины берём версию с максимальным `effective_from <= D`
   (при равенстве — с большим HLC). Если она не `archived` и день недели входит в `weekdays` — рутина есть в дне D.
@@ -59,6 +59,7 @@
 - **Удаление** — новая версия с `archived = true`. История остаётся.
 - **Рутины не переносятся.** Невыполненная рутина прошлого дня — пропуск в истории.
 - `skipped` — осознанный пропуск (болезнь и т.п.), не ломает стрик.
+- `missed` — отмечено «не сделано» вручную: считается как день, закончившийся без отметки (красный, ломает стрик рутины), в т.ч. сегодня.
 - `snapshot` фиксирует, как рутина выглядела в момент отметки.
 
 ### 3.2. Разовые задачи

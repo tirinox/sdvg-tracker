@@ -128,7 +128,7 @@ struct NowScreen: View {
                     PaceCard(usual: usual, todayDone: stats.record.todayDone)
                 }
                 Text(tr("ГЛАВНОЕ СЕЙЧАС", "UP NEXT")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                if let day, day.items.contains(where: { !$0.done && !$0.skipped }) {
+                if let day, day.items.contains(where: { !$0.closed }) {
                     RollCard(day: day)
                 } else {
                     Card {

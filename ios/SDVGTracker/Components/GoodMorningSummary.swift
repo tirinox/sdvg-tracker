@@ -12,7 +12,7 @@ struct MorningSummary: Equatable {
     var total: Int { important + routines + tasks }
 
     init(day: DayView, streak: Int) {
-        for item in day.items where !item.done && !item.skipped {
+        for item in day.items where !item.closed {
             if item.priority == .high {
                 important += 1
             } else if item.kind == .routine {
