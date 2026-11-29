@@ -96,8 +96,9 @@ struct RollCard: View {
         .animation(.snappy(duration: 0.25), value: checking)
         .onChange(of: item, initial: true) { _, new in if let new { lastShown = new } }
         // A new day, or the item was done or went away: the dice pick again.
-        .task(id: item == nil || rollDay != model.today ? "\(model.today)/\(day.items.count)/\(current)" : "") {
-            guard !rolling, item == nil || rollDay != model.today else { return }
+        // `live`, not the shown `item`: that one falls back to lastShown and is never nil.
+        .task(id: live == nil || rollDay != model.today ? "\(model.today)/\(day.items.count)/\(current)" : "") {
+            guard !rolling, live == nil || rollDay != model.today else { return }
             await roll(animated: rollDay == model.today && !current.isEmpty)
         }
     }
