@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.emoji.encoder import MODEL_FILE, Encoder
-from app.emoji.suggest import EmojiSuggester, Suggestion, load_descriptions
+from app.emoji.suggest import PREFIX, EmojiSuggester, Suggestion, load_descriptions
 from app.main import create_app
 from tests.conftest import AUTH, TEST_TOKEN
 
-MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "multilingual-e5-small"
+MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "embeddinggemma-300m"
 needs_model = pytest.mark.skipif(
     not (MODEL_DIR / MODEL_FILE).exists(), reason="no emoji model: make emoji-model"
 )
@@ -59,7 +59,7 @@ class FakeSuggester:
 
     def suggest(self, text, limit):
         self.calls.append((text, limit))
-        return [Suggestion("🐕", self.first), Suggestion("🚶", 0.8)][:limit]
+        return [Suggestion("🐕", self.first), Suggestion("🚶", 0.7)][:limit]
 
 
 def suggest(client, **body):
@@ -90,7 +90,7 @@ def test_suggests(client):
     resp = suggest(client, text="  Выгулять собаку ", limit=2)
     assert resp.status_code == 200
     assert resp.json() == {
-        "suggestions": [{"emoji": "🐕", "score": 0.95}, {"emoji": "🚶", "score": 0.8}],
+        "suggestions": [{"emoji": "🐕", "score": 0.95}, {"emoji": "🚶", "score": 0.7}],
         "pick": "🐕",
     }
     assert fake.calls == [("Выгулять собаку", 2)]
@@ -99,10 +99,10 @@ def test_suggests(client):
 
 
 def test_no_pick_when_unsure(client):
-    client.app.state.emoji = FakeSuggester(first=0.85)
+    client.app.state.emoji = FakeSuggester(first=0.75)
     body = suggest(client, text="Кружки клеить на стулья").json()
     assert body["pick"] is None
-    assert body["suggestions"][0] == {"emoji": "🐕", "score": 0.85}
+    assert body["suggestions"][0] == {"emoji": "🐕", "score": 0.75}
 
 
 @pytest.mark.parametrize(
@@ -142,11 +142,13 @@ def suggester(cache_dir):
 def test_token_ids_match_the_reference_tokenizer():
     # Ids from the model's own tokenizer.json (HF tokenizers).
     encoder = Encoder(MODEL_DIR)
-    assert encoder.ids("query: Записаться к стоматологу") == [
-        0, 41, 1294, 12, 829, 149330, 989, 718, 196530, 105, 2,
+    assert encoder.ids(PREFIX + "Записаться к стоматологу") == [
+        2, 8071, 236787, 13315, 25411, 1109, 7609, 236787, 12755, 17248, 6671, 2110, 216750,
+        224399, 1,
     ]  # fmt: skip
-    assert encoder.ids("query: Выгулять собаку 🐕") == [
-        0, 41, 1294, 12, 3499, 99427, 1117, 59095, 105, 6, 3, 2,
+    assert encoder.ids(PREFIX + "Выгулять собаку 🐕") == [
+        2, 8071, 236787, 13315, 25411, 1109, 7609, 236787, 21276, 7044, 54230, 74482, 3115,
+        236743, 246855, 1,
     ]  # fmt: skip
 
 
@@ -185,8 +187,8 @@ def plain(emoji: str) -> str:
 @needs_model
 @pytest.mark.parametrize("titles", ["emoji_titles.txt", "emoji_titles_en.txt"])
 def test_pass_rate_on_task_titles(suggester, titles):
-    """First suggestion fits 74% of emoji_titles.txt and 76% of emoji_titles_en.txt, one of
-    the top three 90% of each (at writing)."""
+    """First suggestion fits 86% of emoji_titles.txt and 82% of emoji_titles_en.txt, one of
+    the top three 96% and 92% (at writing; multilingual-e5-small had 74/76% and 90/90%)."""
     first = top3 = total = 0
     for line in (Path(__file__).parent / titles).read_text().splitlines():
         if line.strip() and not line.startswith("#"):
@@ -197,8 +199,8 @@ def test_pass_rate_on_task_titles(suggester, titles):
             top3 += bool(fits & set(top))
             total += 1
     assert total == 50
-    assert first / total >= 0.7
-    assert top3 / total >= 0.85
+    assert first / total >= 0.8
+    assert top3 / total >= 0.9
 
 
 @needs_model

@@ -34,8 +34,8 @@ install: ## Install local dev dependencies
 	cd web && npm install
 	@$(MAKE) --no-print-directory emoji-model
 
-emoji-model: ## Download the emoji suggestion model (~120 MB) into backend/models
-	cd backend && uv run python scripts/fetch_emoji_model.py models/multilingual-e5-small
+emoji-model: ## Download the emoji suggestion model (~200 MB) into backend/models
+	cd backend && uv run python scripts/fetch_emoji_model.py models/embeddinggemma-300m
 
 emoji-catalog: ## Regenerate the emoji catalog (backend/app/emoji/catalog.tsv) from Unicode CLDR
 	cd backend && uv run python scripts/emoji_catalog.py

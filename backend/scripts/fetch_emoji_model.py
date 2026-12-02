@@ -1,4 +1,5 @@
-"""Download the emoji suggestion model: multilingual-e5-small (MIT), int8 ONNX, ~120 MB.
+"""Download the emoji suggestion model: EmbeddingGemma 300M (Gemma Terms of Use), 4-bit ONNX,
+~200 MB.
 
     python scripts/fetch_emoji_model.py DIR
 
@@ -11,11 +12,12 @@ import sys
 import urllib.request
 from pathlib import Path
 
-REPO = "Xenova/multilingual-e5-small"
-REVISION = "761b726dd34fb83930e26aab4e9ac3899aa1fa78"
+REPO = "onnx-community/embeddinggemma-300m-ONNX"
+REVISION = "5090578d9565bb06545b4552f76e6bc2c93e4a66"
 FILES = {
-    "onnx/model_quantized.onnx": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
-    "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "onnx/model_q4.onnx": "ad1dfee81a70f7944b9b9d1cc6e48075b832881cf33fab2f2b248be78f3f0043",
+    "onnx/model_q4.onnx_data": "599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02",
+    "tokenizer.model": "1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c",
 }
 
 

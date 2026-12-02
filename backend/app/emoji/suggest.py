@@ -1,4 +1,4 @@
-"""Emoji for a task title: the nearest descriptions in multilingual-e5-small's vector space.
+"""Emoji for a task title: the nearest descriptions in EmbeddingGemma 300M's vector space.
 
 Every emoji has descriptions from Unicode CLDR (catalog.tsv: name and keywords, in Russian
 and in English) and may have task phrases (aliases.txt). An emoji scores as its closest
@@ -17,17 +17,19 @@ import numpy as np
 from app.emoji.encoder import MODEL_FILE, Encoder
 
 HERE = Path(__file__).parent
-# e5 expects a role prefix. Titles and descriptions are both short phrases, so both are
-# "query" (symmetric matching): it beat "query"/"passage" on the task sets.
-PREFIX = "query: "
+# EmbeddingGemma expects a task prompt. Titles and descriptions are both short phrases, so both
+# get the sentence-similarity one: it beat "search result" query/document and "classification"
+# on the task sets.
+PREFIX = "task: sentence similarity | query: "
 # Bump when the vectors of the same texts would change (prefix, pooling, model). The texts
 # themselves are part of the cache key too.
-INDEX_VERSION = 2
-# A first suggestion this close is set without asking. 0.9 lets through 29 of the 50 titles in
-# emoji_titles.txt, 25 of them with a fitting emoji, and 28 of emoji_titles_en.txt, 23 fitting;
-# misses like "Кружки клеить на стулья" → 🛏️ or "Glue felt pads on chair legs" → 💺 score
-# below 0.88. Model-specific, which is why clients get the decision, not the number.
-CONFIDENT = 0.9
+INDEX_VERSION = 3
+# A first suggestion this close is set without asking. 0.8 lets through 30 of the 50 titles in
+# emoji_titles.txt, 28 of them with a fitting emoji (the other two: аптека → 🩺, картина → 🎨),
+# and 25 of emoji_titles_en.txt, all fitting; misses like "Кружки клеить на стулья" or
+# "Glue felt pads on chair legs" → 🛠️ score below 0.73.
+# Model-specific, which is why clients get the decision, not the number.
+CONFIDENT = 0.8
 
 # uvicorn's logger: the one that reaches the container log.
 log = logging.getLogger("uvicorn.error")
@@ -67,7 +69,7 @@ def load_descriptions() -> tuple[list[str], list[int], list[str]]:
 class EmojiSuggester:
     """Loads the model and the description vectors in the background; `ready` says when done.
 
-    Encoding the ~3800 descriptions takes about half a minute on one core, so their vectors are
+    Encoding the ~3800 descriptions takes minutes (~10 on one server core), so their vectors are
     cached in `cache_dir` between restarts.
     """
 
@@ -97,6 +99,9 @@ class EmojiSuggester:
             log.exception("Emoji suggestions failed to load from %s", self.model_dir)
 
     def suggest(self, text: str, limit: int) -> list[Suggestion]:
+        # Descriptions are lowercase, titles start with a capital, and the model is cased:
+        # "Пробежка" splits into Про|бе|жка and misses the "пробежка" phrase of 🏃.
+        text = text[:1].lower() + text[1:]
         query = self._encoder.encode([PREFIX + text])[0]
         scores = np.maximum.reduceat(self._vectors @ query, self._starts)
         best = np.argsort(-scores, kind="stable")[:limit]
