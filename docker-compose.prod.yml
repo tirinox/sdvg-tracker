@@ -16,8 +16,8 @@ x-logging: &logging
 
 services:
   backend:
-    # ~60 MB for sync, the rest for the emoji model (EmbeddingGemma 300M, 4-bit): ~250 MB
-    # loaded from the vector cache, ~550 MB while encoding the descriptions on a first start.
+    # ~60 MB for sync, the rest for the emoji model (EmbeddingGemma 300M, 4-bit): a first start
+    # encodes the descriptions (~12 min) and peaks at ~690 MB, then holds ~480 MB.
     mem_limit: 1g
     logging: *logging
 
