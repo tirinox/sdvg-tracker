@@ -148,9 +148,15 @@ struct NowScreen: View {
                 Text(tr("АКТИВНОСТЬ", "ACTIVITY")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 if let stats {
                     Card {
-                        switch chart {
-                        case .heatmap: HeatmapView(cells: stats.heatmap)
-                        case .bars: ActivityBarsView(cells: stats.heatmap)
+                        VStack(spacing: 12) {
+                            switch chart {
+                            case .heatmap: HeatmapView(cells: stats.heatmap)
+                            case .bars: ActivityBarsView(cells: stats.heatmap)
+                            }
+                            if let pace = try? model.store.loadWeekPace(now: model.now) {
+                                Divider()
+                                WeekPaceView(routines: pace.routines, tasks: pace.tasks, days: Dates.weekdayIndex(model.today) + 1)
+                            }
                         }
                     }
                 }

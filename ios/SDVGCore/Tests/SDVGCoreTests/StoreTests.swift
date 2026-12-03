@@ -236,6 +236,18 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual([cell.count, cell.tasks, cell.routines, cell.skipped], [2, 1, 1, 1])
     }
 
+    func testWeekPace() {
+        // Tuesday 2026-09-22 at 11:00, day starts at 04:00: Mon–Tue till 11:00 against Mon 14 – Tue 15 till 11:00.
+        let marks = [("2026-09-13", "2026-09-13T10:00"),  // Sunday before last week
+                     ("2026-09-14", "2026-09-14T22:00"), ("2026-09-15", "2026-09-15T10:59"),
+                     ("2026-09-15", "2026-09-15T11:01"),  // later in the day than now
+                     ("2026-09-15", "2026-09-16T09:00"),  // marked the next morning
+                     ("2026-09-16", "2026-09-16T08:00"),  // Wednesday, past the same point
+                     ("2026-09-21", "2026-09-21T23:00"), ("2026-09-22", "2026-09-22T09:00")]
+            .map { Rules.DoneMark(date: $0.0, at: $0.1) }
+        XCTAssertEqual(Rules.weekPace(now: "2026-09-22T11:00", dayStartHour: 4, marks: marks), Rules.WeekPace(now: 2, last: 2))
+    }
+
     func testPaceCurves() {
         // Day starts at 04:00. Three past days with one mark each at 10:00, 12:00 and 23:00; today one at 09:00.
         let marks = [("2026-09-19", "2026-09-19T10:00"), ("2026-09-20", "2026-09-20T12:00"), ("2026-09-21", "2026-09-21T23:00"),

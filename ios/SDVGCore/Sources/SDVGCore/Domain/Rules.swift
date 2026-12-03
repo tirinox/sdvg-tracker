@@ -320,6 +320,26 @@ public enum Rules {
         return (todayCurve, usual)
     }
 
+    public struct WeekPace: Hashable, Sendable {
+        public var now: Int
+        public var last: Int
+    }
+
+    /// Done since Monday against last week at the same point: whole days by date, and on the same weekday
+    /// only what was marked by now's time of day, so an unfinished today is not compared with a finished day.
+    public static func weekPace(now: LocalDateTime, dayStartHour: Int, marks: [DoneMark]) -> WeekPace {
+        let today = Dates.logicalDay(now, dayStartHour: dayStartHour)
+        let monday = Dates.addDays(today, -Dates.weekdayIndex(today))
+        let lastMonday = Dates.addDays(monday, -7), lastToday = Dates.addDays(today, -7)
+        let cut = paceOffset(today, now, dayStartHour: dayStartHour)
+        return WeekPace(
+            now: marks.filter { $0.date >= monday && $0.date <= today }.count,
+            last: marks.filter {
+                $0.date >= lastMonday && ($0.date < lastToday
+                    || $0.date == lastToday && paceOffset($0.date, $0.at, dayStartHour: dayStartHour) <= cut)
+            }.count)
+    }
+
     /// Levels 0...4 relative to personal history: quartiles of the non-zero counts.
     public static func heatmapLevels(_ counts: [Int]) -> [Int] {
         let v = counts.filter { $0 > 0 }.sorted()

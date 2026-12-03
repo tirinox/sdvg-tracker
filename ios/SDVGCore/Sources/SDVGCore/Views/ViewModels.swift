@@ -99,6 +99,7 @@ public struct StatsView: Sendable {
     public var totalDone: Int
     public var record: Rules.DayRecord
     public var heatmap: [Cell]
+
 }
 
 public struct RoutineListItem: Identifiable, Sendable {
@@ -212,12 +213,12 @@ extension Store {
     }
 
     /// Done marks with the moment their clock says they were written, for the day_pace rule.
-    private static func doneMarks(_ db: Database) throws -> [Rules.DoneMark] {
-        let sql = """
-            SELECT done_on AS date, json_extract(clocks, '$.done_on') AS hlc FROM task WHERE done_on IS NOT NULL
-            UNION ALL
-            SELECT date, json_extract(clocks, '$.status') FROM routine_check WHERE json_extract(fields, '$.status') = 'done'
-            """
+    private static let taskMarksSQL =
+        "SELECT done_on AS date, json_extract(clocks, '$.done_on') AS hlc FROM task WHERE done_on IS NOT NULL"
+    private static let routineMarksSQL =
+        "SELECT date, json_extract(clocks, '$.status') AS hlc FROM routine_check WHERE json_extract(fields, '$.status') = 'done'"
+
+    private static func doneMarks(_ db: Database, sql: String = taskMarksSQL + " UNION ALL " + routineMarksSQL) throws -> [Rules.DoneMark] {
         return try GRDB.Row.fetchAll(db, sql: sql).compactMap { r -> Rules.DoneMark? in
             guard let date: String = r["date"], let hlc: String = r["hlc"], let t = HLCTimestamp(hlc) else { return nil }
             return Rules.DoneMark(date: date, at: Dates.localNow(Date(timeIntervalSince1970: Double(t.ms) / 1000)))
@@ -227,6 +228,14 @@ extension Store {
     public func loadPace(now: LocalDateTime) throws -> Rules.DayPace {
         try read { db in
             Rules.dayPace(now: now, dayStartHour: try Rows.settings(db).dayStartHour, marks: try Self.doneMarks(db))
+        }
+    }
+
+    public func loadWeekPace(now: LocalDateTime) throws -> (routines: Rules.WeekPace, tasks: Rules.WeekPace) {
+        try read { db in
+            let h = try Rows.settings(db).dayStartHour
+            return (Rules.weekPace(now: now, dayStartHour: h, marks: try Self.doneMarks(db, sql: Self.routineMarksSQL)),
+                    Rules.weekPace(now: now, dayStartHour: h, marks: try Self.doneMarks(db, sql: Self.taskMarksSQL)))
         }
     }
 

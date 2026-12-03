@@ -152,3 +152,48 @@ struct ActivityBarsView: View {
         return vsAvg + "\n" + tr("Лучше \(better)% дней", "Better than \(better)% of days")
     }
 }
+
+/// Under the activity chart: routines and tasks done this week so far against last week at the same point.
+struct WeekPaceView: View {
+    var routines: Rules.WeekPace
+    var tasks: Rules.WeekPace
+    /// Days from Monday to today, both included: 1 on a Monday.
+    var days: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(days == 1 ? tr("Сегодня против прошлого понедельника к этому часу", "Today vs last Monday by this hour")
+                 : tr("С понедельника против прошлой недели к этому же часу", "Since Monday vs last week by this same hour"))
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                kind(Palette.color(7), tr("Рутины", "Routines"), routines)
+                kind(Palette.ok, tr("Дела", "Tasks"), tasks)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func kind(_ color: Color, _ label: String, _ pace: Rules.WeekPace) -> some View {
+        let (delta, tint) = Self.delta(pace.now, pace.last)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(label).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(pace.now)").font(.title3.bold()).monospacedDigit()
+                Text(delta).font(.caption.weight(.semibold)).foregroundStyle(tint)
+            }
+            Text(tr("было \(pace.last)", "was \(pace.last)")).font(.caption2).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "+33%" / "−20%" against last week; a plain count when last week had none.
+    static func delta(_ now: Int, _ last: Int) -> (String, Color) {
+        let tint = now > last ? Palette.ok : now < last ? Palette.danger : Color.secondary
+        guard last > 0 else { return (now > 0 ? "+\(now)" : "=", tint) }
+        let pct = Int((Double(now - last) / Double(last) * 100).rounded())
+        return (pct == 0 ? "=" : pct > 0 ? "↑ \(pct)%" : "↓ \(-pct)%", tint)
+    }
+}
