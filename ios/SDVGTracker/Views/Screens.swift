@@ -13,8 +13,8 @@ struct RootView: View {
                 .tabItem { Label(tr("День", "Day"), systemImage: "list.bullet") }.tag(Tab.day)
             NavigationStack { InboxScreen() }
                 .tabItem { Label(tr("Входящие", "Inbox"), systemImage: "tray") }.tag(Tab.inbox)
-            NavigationStack { RoutinesScreen() }
-                .tabItem { Label(tr("Рутины", "Routines"), systemImage: "repeat") }.tag(Tab.routines)
+            NavigationStack { AchievementsScreen() }
+                .tabItem { Label(tr("Ачивки", "Feats"), systemImage: "trophy") }.tag(Tab.achievements)
             NavigationStack { SettingsScreen() }
                 .tabItem { Label(tr("Настройки", "Settings"), systemImage: "gearshape") }.tag(Tab.settings)
         }
@@ -61,7 +61,15 @@ struct RootView: View {
         }
         .overlay {
             if let url = model.goodMorning.playing {
-                GoodMorningVideo(url: url) { model.goodMorning.finished() }.id(url)
+                GoodMorningVideo(url: url) {
+                    model.goodMorning.finished($0)
+                    model.recountAchievements()
+                }.id(url)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let banner = model.achievementBanner {
+                AchievementBannerView(banner: banner) { model.bannerClosed() }.id(banner.id)
             }
         }
         .alert(tr("Сохранить заставки или больше не показывать?", "Keep the morning videos or stop showing them?"),
@@ -375,6 +383,12 @@ struct InboxScreen: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(tr("Входящие", "Inbox"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { RoutinesScreen() } label: { Image(systemName: "repeat") }
+                    .accessibilityLabel(tr("Рутины", "Routines"))
+            }
+        }
         // The database answer lands a moment later; by then the row is gone for real.
         .onChange(of: model.revision) { sent = [] }
     }

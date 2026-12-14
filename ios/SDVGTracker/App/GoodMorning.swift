@@ -23,7 +23,22 @@ final class GoodMorning {
     /// After the first video this device shows: keep them, or turn them off? Asked once.
     var askToKeep = false
 
+    /// How a video on screen ended: watched to the end or closed, after how many seconds.
+    struct Watched {
+        var seconds: Double
+        var toEnd: Bool
+    }
+
+    /// Every video shown on this device, oldest first; per device, gone with the app.
+    var log: [VideoViewing] {
+        defaults.data(forKey: Self.logKey).flatMap { try? JSONDecoder().decode([VideoViewing].self, from: $0) } ?? []
+    }
+
+    /// Videos on the server when the index was last read; nil before that.
+    var catalogCount: Int? { defaults.object(forKey: Self.catalogKey) as? Int }
+
     @ObservationIgnored private let baseURL: () -> String
+    @ObservationIgnored private var playingMorning = false
     @ObservationIgnored private var preparing: Task<Void, Never>?
 
     // Per device, gone with the app: the switch, whether keeping them was asked, the file ready
@@ -33,6 +48,8 @@ final class GoodMorning {
     private static let nextKey = "goodmorning_next"
     private static let lastKey = "goodmorning_last"
     private static let shownKey = "goodmorning_shown_day"
+    private static let logKey = "goodmorning_log"
+    private static let catalogKey = "goodmorning_catalog"
     private static let dir = URL.cachesDirectory.appending(path: "goodmorning", directoryHint: .isDirectory)
 
     private struct Index: Decodable {
@@ -79,6 +96,7 @@ final class GoodMorning {
         defaults.set(day, forKey: Self.shownKey)
         defaults.set(next.lastPathComponent, forKey: Self.lastKey)
         defaults.removeObject(forKey: Self.nextKey)
+        playingMorning = true
         playing = next
     }
 
@@ -90,15 +108,23 @@ final class GoodMorning {
         defer { loading = false }
         do {
             let video = try await fetchIndex().random(avoiding: [Self.nextKey, Self.lastKey].compactMap { defaults.string(forKey: $0) })
-            playing = try await download(video)
+            let url = try await download(video)
+            playingMorning = false
+            playing = url
         } catch {
             print("good morning video failed:", error)
             failed = true
         }
     }
 
-    /// The video has faded out.
-    func finished() {
+    /// The video has faded out; nil when it never showed a frame.
+    func finished(_ watched: Watched?) {
+        if let watched, let file = playing?.lastPathComponent {
+            let seconds = watched.seconds.isFinite ? watched.seconds : 0
+            let entry = VideoViewing(file: file, at: Dates.localNow(), morning: playingMorning, seconds: seconds, toEnd: watched.toEnd)
+            // ponytail: rewrites the whole log each time; ~1 entry a day, fine for years.
+            if let data = try? JSONEncoder().encode(log + [entry]) { defaults.set(data, forKey: Self.logKey) }
+        }
         playing = nil
         if enabled, !defaults.bool(forKey: Self.askedKey) {
             askToKeep = true  // tomorrow's video waits for the answer
@@ -152,7 +178,9 @@ final class GoodMorning {
         let request = URLRequest(url: try url("index.json"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(Index.self, from: data)
+        let index = try JSONDecoder().decode(Index.self, from: data)
+        defaults.set(index.videos.count, forKey: Self.catalogKey)
+        return index
     }
 
     /// The video's file in the cache; one already there is not downloaded again.

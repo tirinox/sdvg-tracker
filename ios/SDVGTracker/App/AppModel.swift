@@ -5,7 +5,7 @@ import Observation
 import SDVGCore
 import WidgetKit
 
-enum Tab: Hashable { case now, day, inbox, routines, settings }
+enum Tab: Hashable { case now, day, inbox, achievements, settings }
 
 enum EditorTarget: Identifiable {
     case task(id: String?, draft: TaskDraft)
@@ -47,6 +47,12 @@ final class AppModel {
     var undoToast: UndoToast?
     /// An inbox row just sent to a day, flying to the Day tab.
     var inboxFlight: InboxFlight?
+    /// Every achievement with its progress, recounted a moment after each change.
+    var achievements: [AchievementProgress] = []
+    /// The achievement banner on screen; the rest wait in bannerQueue.
+    var achievementBanner: AchievementBanner?
+    /// How many were already earned when this device started counting: told once on the tab instead of as banners.
+    var achievementsWelcome: Int?
     /// The interface language picked on this device; the root view rebuilds when it changes.
     private(set) var language: LanguagePreference = L10n.preference
 
@@ -65,6 +71,8 @@ final class AppModel {
     @ObservationIgnored private var undoAction: (() -> Void)?
     @ObservationIgnored private var undoHide: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var bannerQueue: [AchievementBanner] = []
+    @ObservationIgnored private var achievementsDebounce: Task<Void, Never>?
 
     /// How long the checks wait after the latest one before they are all written.
     static let doneDelay: Duration = .seconds(2)
@@ -131,6 +139,7 @@ final class AppModel {
         syncNow()
         scheduleSpotlight()
         greetMorning()
+        recountAchievements()
     }
 
     /// The app is back on screen (or just launched).
@@ -168,6 +177,7 @@ final class AppModel {
         revision &+= 1
         settings = (try? store.settings()) ?? settings
         checkRecord()
+        recountAchievements()
         notifyDebounce?.cancel()
         notifyDebounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -206,6 +216,56 @@ final class AppModel {
         // The same entries read differently in another language, so index them again.
         spotlightIndexed = nil
         scheduleSpotlight()
+    }
+
+    /// Highest tier of each achievement already shown on this device.
+    nonisolated static let achievementsSeenKey = "achievements_seen"
+
+    /// Counts the achievements again a moment after the last change and queues a banner for each new tier.
+    func recountAchievements() {
+        achievementsDebounce?.cancel()
+        achievementsDebounce = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled, var facts = try? self.store.loadAchievementFacts(today: self.today) else { return }
+            facts.videos = self.goodMorning.log
+            facts.videoCatalog = self.goodMorning.catalogCount
+            // ponytail: counted on the main actor from the whole history; move off it if years of data make it slow.
+            let all = Achievements.compute(facts)
+            self.achievements = all
+            self.announce(all)
+        }
+    }
+
+    private func announce(_ all: [AchievementProgress]) {
+        let defaults = UserDefaults.standard
+        let firstCount = defaults.dictionary(forKey: Self.achievementsSeenKey) == nil
+        var seen = defaults.dictionary(forKey: Self.achievementsSeenKey) as? [String: Int] ?? [:]
+        var fresh: [AchievementBanner] = []
+        for p in all where p.tier > (seen[p.id] ?? 0) {
+            fresh.append(AchievementBanner(progress: p, tier: p.tier))
+            seen[p.id] = p.tier
+        }
+        defaults.set(seen, forKey: Self.achievementsSeenKey)
+        // History from before this device counted: no flood of banners.
+        if firstCount {
+            if !fresh.isEmpty { achievementsWelcome = fresh.count }
+            return
+        }
+        bannerQueue += fresh.sorted { $0.tier < $1.tier }
+        showNextBanner()
+    }
+
+    private func showNextBanner() {
+        guard achievementBanner == nil, goodMorning.playing == nil, !bannerQueue.isEmpty else { return }
+        achievementBanner = bannerQueue.removeFirst()
+    }
+
+    func bannerClosed() {
+        achievementBanner = nil
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.4))
+            self?.showNextBanner()
+        }
     }
 
     private func checkRecord() {
@@ -405,7 +465,6 @@ final class AppModel {
         case .task(let taskID)? where (try? store.get(.task, taskID)) != nil:
             openTask(taskID)
         case .routine(let routineID)? where (try? store.get(.routine, routineID)) != nil:
-            tab = .routines
             openRoutine(routineID)
         default:
             break

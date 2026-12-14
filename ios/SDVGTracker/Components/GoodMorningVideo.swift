@@ -7,7 +7,7 @@ import SwiftUI
 /// end or on the close button.
 struct GoodMorningVideo: View {
     var url: URL
-    var onClose: () -> Void
+    var onClose: (GoodMorning.Watched?) -> Void
 
     static let fade: Double = 0.2
     /// From the first letter of the greeting to the first line of the summary.
@@ -24,7 +24,7 @@ struct GoodMorningVideo: View {
     /// The shade at the bottom that keeps the summary readable; it comes in with the summary.
     @State private var shaded = false
 
-    init(url: URL, onClose: @escaping () -> Void) {
+    init(url: URL, onClose: @escaping (GoodMorning.Watched?) -> Void) {
         self.url = url
         self.onClose = onClose
         _player = State(initialValue: AVPlayer(url: url))
@@ -58,7 +58,7 @@ struct GoodMorningVideo: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Button(action: close) {
+                Button { close(toEnd: false) } label: {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
@@ -74,12 +74,12 @@ struct GoodMorningVideo: View {
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem)) { _ in
-                close()
+                close(toEnd: true)
             }
             .task {
                 // A file that never shows a frame must not leave an invisible layer over the app.
                 try? await Task.sleep(for: .seconds(3))
-                if !shown { finish() }
+                if !shown, !closing { finish(nil) }
             }
     }
 
@@ -102,16 +102,17 @@ struct GoodMorningVideo: View {
         }
     }
 
-    private func close() {
+    private func close(toEnd: Bool) {
         guard !closing else { return }
         closing = true
-        withAnimation(.easeInOut(duration: Self.fade)) { shown = false } completion: { finish() }
+        let watched = GoodMorning.Watched(seconds: player.currentTime().seconds, toEnd: toEnd)
+        withAnimation(.easeInOut(duration: Self.fade)) { shown = false } completion: { finish(watched) }
     }
 
-    private func finish() {
+    private func finish(_ watched: GoodMorning.Watched?) {
         closing = true
         player.pause()
-        onClose()
+        onClose(watched)
     }
 }
 

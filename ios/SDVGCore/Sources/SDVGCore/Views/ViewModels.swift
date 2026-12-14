@@ -281,6 +281,36 @@ extension Store {
         }
     }
 
+    /// Everything the achievements are counted from, but this device's video log.
+    public func loadAchievementFacts(today: LocalDate) throws -> AchievementFacts {
+        try read { db in
+            var f = AchievementFacts(today: today)
+            f.settings = try Rows.settings(db)
+            let moves = try moveCounts(db)
+            // The moment a field was written, by its clock.
+            func moment(_ hlc: String?) -> LocalDateTime? {
+                hlc.flatMap { HLCTimestamp($0) }.map { Dates.localNow(Date(timeIntervalSince1970: Double($0.ms) / 1000)) }
+            }
+            f.tasks = try Rows.fetch(.task, db).map { row in
+                let t = TaskRecord(row)
+                return AchievementFacts.Task(
+                    date: t.date, doneOn: t.doneOn, doneAt: moment(row.clocks["done_on"]),
+                    since: t.firstDate ?? t.createdAt.flatMap { Dates.localDate(ofISO: $0) },
+                    deadline: t.deadlineDate, priority: t.priority, emoji: t.emoji, color: t.color,
+                    exactTime: t.timing.kind == .exact ? t.timing.time : nil, moves: moves[t.id] ?? 0,
+                    deleted: t.deleted, deletedAt: t.deleted ? moment(row.clocks["deleted"]) : nil)
+            }
+            f.checks = try Rows.fetch(.routine_check, db).compactMap { row in
+                guard let rid = row.fields["routine_id"]?.string, let d = row.fields["date"]?.string else { return nil }
+                return AchievementFacts.Check(routineID: rid, date: d, status: row.fields["status"]?.string.flatMap(CheckStatus.init),
+                                              at: moment(row.clocks["status"]))
+            }
+            f.versions = try routineVersions(db)
+            f.movedFrom = Set(try String.fetchAll(db, sql: "SELECT DISTINCT json_extract(fields, '$.from_date') FROM task_move"))
+            return f
+        }
+    }
+
     public func loadInbox(now: LocalDateTime) throws -> [DayItem] {
         try read { db in
             let s = try Rows.settings(db)

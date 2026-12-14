@@ -77,6 +77,9 @@ struct SettingsScreen: View {
         let s = model.settings
         Form {
             SwiftUI.Section {
+                NavigationLink { RoutinesScreen() } label: { Label(tr("Рутины", "Routines"), systemImage: "repeat") }
+            }
+            SwiftUI.Section {
                 Picker(tr("Язык", "Language"), selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
                     Text(tr("Как в системе", "System default")).tag(LanguagePreference.system)
                     Text("Русский").tag(LanguagePreference.ru)
