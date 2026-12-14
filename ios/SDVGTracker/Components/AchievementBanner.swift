@@ -54,11 +54,14 @@ struct PointsShield: View {
     var width: CGFloat = 38
 
     var body: some View {
-        Text("\(points)")
+        // No thousands separator, one line, shrunk to fit: 1010 stays inside the shield.
+        Text(verbatim: "\(points)")
             .font(.system(size: width * 0.4, weight: .bold, design: .rounded))
             .foregroundStyle(color)
             .monospacedDigit()
-            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .padding(.horizontal, width * 0.1)
             .frame(width: width, height: width * 1.16)
             .background(UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: width / 2,
                                                bottomTrailingRadius: width / 2, topTrailingRadius: 6)
